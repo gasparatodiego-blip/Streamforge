@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +24,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -32,6 +34,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
+import com.streamforge.core.designsystem.component.touchClickable
 import com.streamforge.core.designsystem.theme.LocalSpacing
 import com.streamforge.feature.catalog.model.CatalogItem
 import com.streamforge.feature.catalog.model.CatalogType
@@ -86,6 +89,9 @@ private fun HomeContent(
 @Composable
 private fun TopNav(onOpenSearch: () -> Unit, onOpenBrowse: (CatalogType) -> Unit) {
     val spacing = LocalSpacing.current
+    val narrow = LocalConfiguration.current.screenWidthDp < 600
+    val openMovies = { onOpenBrowse(CatalogType.MOVIE) }
+    val openTv = { onOpenBrowse(CatalogType.TV) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -93,15 +99,19 @@ private fun TopNav(onOpenSearch: () -> Unit, onOpenBrowse: (CatalogType) -> Unit
         horizontalArrangement = Arrangement.spacedBy(spacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = "StreamForge",
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.weight(1f),
-        )
-        OutlinedButton(onClick = onOpenSearch) { Text("Cerca") }
-        OutlinedButton(onClick = { onOpenBrowse(CatalogType.MOVIE) }) { Text("Film") }
-        OutlinedButton(onClick = { onOpenBrowse(CatalogType.TV) }) { Text("Serie TV") }
+        if (narrow) {
+            Spacer(Modifier.weight(1f))
+        } else {
+            Text(
+                text = "StreamForge",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        OutlinedButton(onClick = onOpenSearch, modifier = Modifier.touchClickable(onOpenSearch)) { Text("Cerca") }
+        OutlinedButton(onClick = openMovies, modifier = Modifier.touchClickable(openMovies)) { Text("Film") }
+        OutlinedButton(onClick = openTv, modifier = Modifier.touchClickable(openTv)) { Text("Serie TV") }
     }
 }
 
@@ -109,10 +119,11 @@ private fun TopNav(onOpenSearch: () -> Unit, onOpenBrowse: (CatalogType) -> Unit
 private fun Hero(item: CatalogItem, focusRequester: FocusRequester, onOpen: () -> Unit) {
     val spacing = LocalSpacing.current
     val bg = MaterialTheme.colorScheme.background
+    val narrow = LocalConfiguration.current.screenWidthDp < 600
     Box(
         Modifier
             .fillMaxWidth()
-            .height(400.dp),
+            .height(if (narrow) 460.dp else 400.dp),
     ) {
         AsyncImage(
             model = item.backdropUrl,
@@ -121,17 +132,17 @@ private fun Hero(item: CatalogItem, focusRequester: FocusRequester, onOpen: () -
             modifier = Modifier.fillMaxSize(),
         )
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to bg, 0.5f to bg.copy(alpha = 0.7f), 1f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to bg)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to bg)))
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(horizontal = spacing.overscanHorizontal, vertical = spacing.lg)
-                .fillMaxWidth(0.5f),
+                .fillMaxWidth(if (narrow) 1f else 0.5f),
             verticalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
             Text(
                 text = item.title,
-                style = MaterialTheme.typography.displaySmall,
+                style = if (narrow) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -148,7 +159,12 @@ private fun Hero(item: CatalogItem, focusRequester: FocusRequester, onOpen: () -
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
-            Button(onClick = onOpen, modifier = Modifier.focusRequester(focusRequester)) { Text("Guarda ora") }
+            Button(
+                onClick = onOpen,
+                modifier = Modifier
+                    .focusRequester(focusRequester)
+                    .touchClickable(onOpen),
+            ) { Text("Guarda ora") }
         }
     }
 }

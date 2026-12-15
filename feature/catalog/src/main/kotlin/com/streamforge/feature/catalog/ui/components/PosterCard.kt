@@ -21,6 +21,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
+import com.streamforge.core.designsystem.component.touchClickable
 import com.streamforge.core.designsystem.theme.LocalSpacing
 import com.streamforge.feature.catalog.model.CatalogItem
 import java.util.Locale
@@ -42,7 +43,9 @@ fun PosterCard(
 ) {
     Card(
         onClick = onClick,
-        modifier = modifier.aspectRatio(2f / 3f),
+        modifier = modifier
+            .aspectRatio(2f / 3f)
+            .touchClickable(onClick),
         shape = CardDefaults.shape(shape = MaterialTheme.shapes.medium),
         colors = CardDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         scale = CardDefaults.scale(focusedScale = 1.06f),

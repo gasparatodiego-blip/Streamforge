@@ -15,6 +15,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.streamforge.core.designsystem.component.touchClickable
 import com.streamforge.core.designsystem.theme.LocalSpacing
 
 @Composable
@@ -40,6 +41,11 @@ fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifi
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center,
         )
-        Button(onClick = onRetry, modifier = Modifier.focusRequester(retryFocus)) { Text("Riprova") }
+        Button(
+            onClick = onRetry,
+            modifier = Modifier
+                .focusRequester(retryFocus)
+                .touchClickable(onRetry),
+        ) { Text("Riprova") }
     }
 }
