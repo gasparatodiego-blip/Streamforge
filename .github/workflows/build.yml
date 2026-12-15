@@ -25,12 +25,12 @@ jobs:
 
       # Nessun secret: TMDB_API_KEY e TMDB_READ_TOKEN restano vuoti in BuildConfig.
       # L'APK prodotto qui non contiene chiavi e non viene pubblicato.
-      # Retry solo se Maven Central risponde 429: un errore di compilazione fallisce subito.
-      - name: Assemble debug (no secrets)
+      # Retry solo se Maven Central risponde 429: un errore di compilazione o di test fallisce subito.
+      - name: Assemble debug and run user link unit tests (no secrets)
         shell: bash
         run: |
           for attempt in 1 2 3; do
-            if ./gradlew :app:assembleDebug --stacktrace 2>&1 | tee build.log; then
+            if ./gradlew :app:assembleDebug :provider:impl:testDebugUnitTest --stacktrace 2>&1 | tee build.log; then
               exit 0
             fi
             if ! grep -qE "429|Too Many Requests" build.log; then

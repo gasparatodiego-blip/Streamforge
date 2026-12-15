@@ -11,5 +11,6 @@ dependencies {
     implementation(project(":core:network"))
     implementation(project(":core:db"))
     implementation(libs.kotlinx.serialization.json)
+    testImplementation(libs.junit)
 }
 
