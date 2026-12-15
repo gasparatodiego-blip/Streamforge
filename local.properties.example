@@ -1,0 +1,4 @@
+sdk.dir=/path/to/Android/sdk
+TMDB_API_KEY=
+TMDB_READ_TOKEN=
+
