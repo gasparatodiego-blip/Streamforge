@@ -30,7 +30,7 @@ jobs:
         shell: bash
         run: |
           for attempt in 1 2 3; do
-            if ./gradlew :app:assembleDebug :provider:impl:testDebugUnitTest :feature:catalog:testDebugUnitTest --stacktrace 2>&1 | tee build.log; then
+            if ./gradlew :app:assembleDebug :core:player:testDebugUnitTest :provider:impl:testDebugUnitTest :feature:catalog:testDebugUnitTest --stacktrace 2>&1 | tee build.log; then
               exit 0
             fi
             if ! grep -qE "429|Too Many Requests" build.log; then

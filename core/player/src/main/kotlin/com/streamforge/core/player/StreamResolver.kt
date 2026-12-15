@@ -14,9 +14,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Pipeline minima (fase 3): interroga i provider in parallelo con timeout, scarta DASH
- * (modulo non incluso), deduplica per URL, ordina per qualità dichiarata.
- * Fase 5: ranking con health tracking, validazione HEAD/range, penalità per provider lenti.
+ * Interroga i provider in parallelo con timeout, scarta DASH (modulo non incluso), deduplica per URL.
+ * L'ordinamento è compito di CandidateRanker, la verifica di SourceSelector.
  */
 @Singleton
 class StreamResolver @Inject constructor(
@@ -32,7 +31,6 @@ class StreamResolver @Inject constructor(
             .flatten()
             .filter { it.format != StreamFormat.DASH }
             .distinctBy { it.url }
-            .sortedByDescending { it.quality.height }
     }
 
     private suspend fun runProvider(provider: StreamProvider, query: MediaQuery): List<StreamCandidate> = try {

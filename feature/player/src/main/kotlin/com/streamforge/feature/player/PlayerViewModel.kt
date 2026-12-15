@@ -9,7 +9,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.streamforge.core.db.settings.SettingsRepository
 import com.streamforge.core.player.PlaybackPreferences
 import com.streamforge.core.player.PlayerFactory
-import com.streamforge.core.player.StreamResolver
+import com.streamforge.core.player.pipeline.PlaybackPipeline
+import com.streamforge.core.player.pipeline.SourceSelector
 import com.streamforge.feature.player.navigation.PlayerRoutes
 import com.streamforge.provider.api.MediaQuery
 import com.streamforge.provider.api.MediaType
@@ -17,6 +18,7 @@ import com.streamforge.provider.api.Quality
 import com.streamforge.provider.api.StreamCandidate
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,7 +45,8 @@ data class PlayerUiState(
 class PlayerViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val playerFactory: PlayerFactory,
-    private val resolver: StreamResolver,
+    private val pipeline: PlaybackPipeline,
+    private val selector: SourceSelector,
     private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
@@ -56,7 +59,8 @@ class PlayerViewModel @Inject constructor(
     val ui: StateFlow<PlayerUiState> = _ui.asStateFlow()
 
     private var candidates: List<StreamCandidate> = emptyList()
-    private var index = 0
+    private var index = -1
+    private var selectJob: Job? = null
     private var preferences = PlaybackPreferences(maxVideoHeight = 1080, audioLanguage = "it", subtitleLanguage = "it")
 
     private val listener = object : Player.Listener {
@@ -69,7 +73,12 @@ class PlayerViewModel @Inject constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            failover("errore ${error.errorCodeName}")
+            val failed = candidates.getOrNull(index)
+            val position = player.currentPosition.coerceAtLeast(0)
+            if (failed != null) {
+                viewModelScope.launch { selector.reportPlaybackFailure(failed, "player: ${error.errorCodeName}") }
+            }
+            selectAndPlay(startIndex = index + 1, positionMs = position, reason = "errore ${error.errorCodeName}")
         }
     }
 
@@ -105,12 +114,12 @@ class PlayerViewModel @Inject constructor(
         if (duration > 0) player.seekTo((duration * fraction.coerceIn(0f, 1f)).toLong())
     }
 
-    /** Cambio manuale sorgente, alla stessa posizione. */
+    /** Cambio manuale sorgente, alla stessa posizione. Il candidato scelto viene comunque verificato. */
     fun nextSource() {
         if (candidates.size < 2) return
-        val position = player.currentPosition
-        index = (index + 1) % candidates.size
-        play(index, position)
+        val position = player.currentPosition.coerceAtLeast(0)
+        val next = if (index + 1 < candidates.size) index + 1 else 0
+        selectAndPlay(startIndex = next, positionMs = position, reason = null)
     }
 
     fun toggleSubtitles() {
@@ -143,9 +152,10 @@ class PlayerViewModel @Inject constructor(
     }
 
     private suspend fun resolveAndPlay() {
+        selectJob?.cancel()
         _ui.update { it.copy(phase = PlayerPhase.RESOLVING, error = null) }
         candidates = try {
-            resolver.resolve(query)
+            pipeline.rankedCandidates(query, preferences.maxVideoHeight)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -155,8 +165,27 @@ class PlayerViewModel @Inject constructor(
             _ui.update { it.copy(phase = PlayerPhase.FAILED, error = "Nessuna sorgente disponibile per questo titolo") }
             return
         }
-        index = 0
-        play(index, 0L)
+        index = -1
+        selectAndPlay(startIndex = 0, positionMs = 0L, reason = null)
+    }
+
+    /** Verifica i candidati da startIndex e avvia il primo raggiungibile alla posizione indicata. */
+    private fun selectAndPlay(startIndex: Int, positionMs: Long, reason: String?) {
+        selectJob?.cancel()
+        if (startIndex >= candidates.size) {
+            fail(reason)
+            return
+        }
+        _ui.update { it.copy(phase = PlayerPhase.RESOLVING) }
+        selectJob = viewModelScope.launch {
+            val selection = selector.selectFrom(candidates, startIndex)
+            if (selection == null) {
+                fail(reason ?: "nessuna sorgente raggiungibile")
+            } else {
+                index = selection.index
+                play(selection.index, positionMs)
+            }
+        }
     }
 
     private fun play(i: Int, startPositionMs: Long) {
@@ -174,20 +203,18 @@ class PlayerViewModel @Inject constructor(
                 )
             }
         } catch (e: Exception) {
-            failover("preparazione fallita: ${e.message}")
+            viewModelScope.launch { selector.reportPlaybackFailure(candidate, "preparazione: ${e.message}") }
+            selectAndPlay(startIndex = i + 1, positionMs = startPositionMs, reason = "preparazione fallita")
         }
     }
 
-    /** Failover sequenziale alla stessa posizione. Fase 5: ordine guidato da ranking e health. */
-    private fun failover(reason: String) {
-        val position = player.currentPosition.coerceAtLeast(0)
-        if (index + 1 < candidates.size) {
-            index++
-            play(index, position)
-        } else {
-            _ui.update {
-                it.copy(phase = PlayerPhase.FAILED, error = "Tutte le sorgenti hanno fallito (ultima: $reason)")
-            }
+    private fun fail(reason: String?) {
+        _ui.update {
+            it.copy(
+                phase = PlayerPhase.FAILED,
+                error = "Nessuna sorgente riproducibile su ${candidates.size}" +
+                    (reason?.let { r -> " (ultima causa: $r)" } ?: ""),
+            )
         }
     }
 }
