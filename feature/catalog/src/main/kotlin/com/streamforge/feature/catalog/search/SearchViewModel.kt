@@ -46,7 +46,7 @@ class SearchViewModel @Inject constructor(
             if (q.length < 2) {
                 flowOf(SearchUiState.Idle)
             } else {
-                flow {
+                flow<SearchUiState> {
                     emit(SearchUiState.Loading)
                     val result = try {
                         SearchUiState.Results(repository.search(q))
