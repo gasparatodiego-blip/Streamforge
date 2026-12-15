@@ -13,14 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import javax.inject.Inject
-
-enum class LinkFormatChoice(val label: String) {
-    AUTO("Automatico"),
-    HLS("HLS (.m3u8)"),
-    PROGRESSIVE("File video (.mp4, .mkv)"),
-}
 
 data class LinkEditorUiState(
     val heading: String,
@@ -75,44 +68,23 @@ class LinkEditorViewModel @Inject constructor(
 
     fun save() {
         val s = _state.value
-        val url = s.url.trim()
-        val parsed = url.toHttpUrlOrNull()
-        if (parsed == null) {
-            _state.update { it.copy(error = "URL non valido: deve iniziare con http:// o https://") }
-            return
-        }
-        val path = parsed.encodedPath.lowercase()
-        if (path.endsWith(".mpd")) {
-            _state.update { it.copy(error = "DASH (.mpd) non è supportato: usa un link HLS o un file video") }
-            return
-        }
-        val format = when (s.format) {
-            LinkFormatChoice.HLS -> UserLinkEntity.FORMAT_HLS
-            LinkFormatChoice.PROGRESSIVE -> UserLinkEntity.FORMAT_PROGRESSIVE
-            LinkFormatChoice.AUTO -> when {
-                path.endsWith(".m3u8") -> UserLinkEntity.FORMAT_HLS
-                PROGRESSIVE_EXTENSIONS.any { path.endsWith(it) } -> UserLinkEntity.FORMAT_PROGRESSIVE
-                else -> null
+        when (val result = LinkValidator.validate(s.url, s.format)) {
+            is LinkValidation.Invalid -> _state.update { it.copy(error = result.message) }
+            is LinkValidation.Valid -> viewModelScope.launch {
+                dao.upsert(
+                    UserLinkEntity(
+                        tmdbId = tmdbId,
+                        mediaType = mediaType,
+                        season = season,
+                        episode = episode,
+                        url = result.url,
+                        format = result.format,
+                        label = s.label.trim().takeIf { it.isNotEmpty() },
+                        updatedAt = System.currentTimeMillis(),
+                    ),
+                )
+                _state.update { it.copy(done = true) }
             }
-        }
-        if (format == null) {
-            _state.update { it.copy(error = "Non riesco a capire il formato dall'URL: scegli HLS o File video") }
-            return
-        }
-        viewModelScope.launch {
-            dao.upsert(
-                UserLinkEntity(
-                    tmdbId = tmdbId,
-                    mediaType = mediaType,
-                    season = season,
-                    episode = episode,
-                    url = url,
-                    format = format,
-                    label = s.label.trim().takeIf { it.isNotEmpty() },
-                    updatedAt = System.currentTimeMillis(),
-                ),
-            )
-            _state.update { it.copy(done = true) }
         }
     }
 
@@ -125,8 +97,4 @@ class LinkEditorViewModel @Inject constructor(
 
     private fun heading(title: String): String =
         if (type == CatalogType.TV) "$title · S$season E$episode" else title
-
-    private companion object {
-        val PROGRESSIVE_EXTENSIONS = listOf(".mp4", ".m4v", ".mkv", ".webm", ".mov")
-    }
 }
