@@ -12,7 +12,7 @@ permissions:
 jobs:
   compile:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -25,13 +25,29 @@ jobs:
 
       # Nessun secret: TMDB_API_KEY e TMDB_READ_TOKEN restano vuoti in BuildConfig.
       # L'APK prodotto qui non contiene chiavi e non viene pubblicato.
+      # Retry solo se Maven Central risponde 429: un errore di compilazione fallisce subito.
       - name: Assemble debug (no secrets)
-        run: ./gradlew :app:assembleDebug --stacktrace
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if ./gradlew :app:assembleDebug --stacktrace 2>&1 | tee build.log; then
+              exit 0
+            fi
+            if ! grep -qE "429|Too Many Requests" build.log; then
+              echo "Errore non dovuto al rate limit: nessun retry."
+              exit 1
+            fi
+            echo "Maven Central ha risposto 429 (tentativo $attempt). Attendo e riprovo."
+            sleep $((attempt * 90))
+          done
+          exit 1
 
       - name: Upload build reports (on failure)
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: build-reports
-          path: '**/build/reports/**'
+          path: |
+            build.log
+            **/build/reports/**
           retention-days: 7
