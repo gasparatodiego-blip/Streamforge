@@ -1,7 +1,6 @@
 package com.streamforge.app
 
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -12,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
 import androidx.tv.material3.LocalContentColor
@@ -21,8 +19,13 @@ import androidx.tv.material3.Text
 import com.streamforge.core.designsystem.theme.LocalSpacing
 import com.streamforge.core.designsystem.theme.StreamForgeTheme
 import com.streamforge.core.network.ApiConfig
+import com.streamforge.feature.catalog.model.CatalogType
+import com.streamforge.feature.catalog.model.PlayRequest
 import com.streamforge.feature.catalog.navigation.CatalogRoutes
 import com.streamforge.feature.catalog.navigation.catalogGraph
+import com.streamforge.feature.player.navigation.PlayerRoutes
+import com.streamforge.feature.player.navigation.playerGraph
+import com.streamforge.provider.api.MediaType
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -52,17 +55,25 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AppNavHost() {
     val navController = rememberNavController()
-    val context = LocalContext.current
     NavHost(navController = navController, startDestination = CatalogRoutes.HOME) {
         catalogGraph(
             navController = navController,
-            onPlay = { request ->
-                // Fase 3: qui si aprirà il player Media3. Per ora mostra cosa verrebbe risolto.
-                Toast.makeText(context, "Player in arrivo: ${request.describe()}", Toast.LENGTH_SHORT).show()
-            },
+            onPlay = { request -> navController.navigate(request.toPlayerRoute()) },
         )
+        playerGraph(onExit = { navController.popBackStack() })
     }
 }
+
+private fun PlayRequest.toPlayerRoute(): String = PlayerRoutes.route(
+    type = if (type == CatalogType.MOVIE) MediaType.MOVIE else MediaType.TV,
+    tmdbId = tmdbId,
+    title = title,
+    originalTitle = originalTitle,
+    year = year,
+    imdbId = imdbId,
+    season = season,
+    episode = episode,
+)
 
 @Composable
 private fun MissingKeyScreen() {
