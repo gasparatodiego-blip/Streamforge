@@ -39,12 +39,14 @@ import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.FilterChip
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import com.streamforge.core.designsystem.component.touchClickable
 import com.streamforge.core.designsystem.theme.LocalSpacing
 import com.streamforge.feature.catalog.model.CatalogType
 import com.streamforge.feature.catalog.model.Episode
+import com.streamforge.feature.catalog.model.LinkTarget
 import com.streamforge.feature.catalog.model.PlayRequest
 import com.streamforge.feature.catalog.model.TitleDetail
 import com.streamforge.feature.catalog.ui.components.ErrorState
@@ -55,6 +57,7 @@ import com.streamforge.feature.catalog.ui.components.sfFocusBorder
 @Composable
 fun DetailRoute(
     onPlay: (PlayRequest) -> Unit,
+    onEditLink: (LinkTarget) -> Unit,
     viewModel: DetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -68,6 +71,7 @@ fun DetailRoute(
             detail = detail,
             onSelectSeason = viewModel::selectSeason,
             onPlay = { season, episode -> viewModel.playRequest(season, episode)?.let(onPlay) },
+            onEditLink = { season, episode -> viewModel.linkTarget(season, episode)?.let(onEditLink) },
         )
     }
 }
@@ -78,6 +82,7 @@ private fun DetailContent(
     detail: TitleDetail,
     onSelectSeason: (Int) -> Unit,
     onPlay: (season: Int?, episode: Int?) -> Unit,
+    onEditLink: (season: Int?, episode: Int?) -> Unit,
 ) {
     val spacing = LocalSpacing.current
     val playFocus = remember { FocusRequester() }
@@ -98,6 +103,8 @@ private fun DetailContent(
                 playLabel = if (isTv && playSeason != null) "Riproduci S$playSeason E$playEpisode" else "Riproduci",
                 playFocus = playFocus,
                 onPlay = { if (isTv) onPlay(playSeason, playEpisode) else onPlay(null, null) },
+                movieHasLink = if (isTv) null else state.hasLink(null, null),
+                onEditMovieLink = { onEditLink(null, null) },
             )
         }
 
@@ -135,7 +142,25 @@ private fun DetailContent(
                     ) { Text("Episodi non caricati, riprova") }
                 }
                 else -> items(state.episodes, key = { "ep-${it.seasonNumber}-${it.number}" }) { episode ->
-                    EpisodeCard(episode = episode, onClick = { onPlay(episode.seasonNumber, episode.number) })
+                    val linked = state.hasLink(episode.seasonNumber, episode.number)
+                    val edit = { onEditLink(episode.seasonNumber, episode.number) }
+                    Row(
+                        modifier = Modifier
+                            .padding(horizontal = spacing.overscanHorizontal)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        EpisodeCard(
+                            episode = episode,
+                            linked = linked,
+                            onClick = { onPlay(episode.seasonNumber, episode.number) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedButton(onClick = edit, modifier = Modifier.touchClickable(edit)) {
+                            Text(if (linked) "Modifica link" else "Aggiungi link")
+                        }
+                    }
                 }
             }
         }
@@ -148,6 +173,8 @@ private fun DetailHeader(
     playLabel: String,
     playFocus: FocusRequester,
     onPlay: () -> Unit,
+    movieHasLink: Boolean?,
+    onEditMovieLink: () -> Unit,
 ) {
     val spacing = LocalSpacing.current
     val bg = MaterialTheme.colorScheme.background
@@ -155,7 +182,7 @@ private fun DetailHeader(
     Box(
         Modifier
             .fillMaxWidth()
-            .height(if (narrow) 520.dp else 440.dp),
+            .height(if (narrow) 540.dp else 460.dp),
     ) {
         AsyncImage(
             model = detail.backdropUrl,
@@ -198,6 +225,13 @@ private fun DetailHeader(
                 maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (movieHasLink != null) {
+                Text(
+                    text = if (movieHasLink) "● Link personale impostato" else "Nessun link: aggiungilo per riprodurre",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (movieHasLink) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(spacing.md)) {
                 Button(
                     onClick = onPlay,
@@ -205,19 +239,27 @@ private fun DetailHeader(
                         .focusRequester(playFocus)
                         .touchClickable(onPlay),
                 ) { Text(playLabel) }
+                if (movieHasLink != null) {
+                    OutlinedButton(onClick = onEditMovieLink, modifier = Modifier.touchClickable(onEditMovieLink)) {
+                        Text(if (movieHasLink) "Modifica link" else "Aggiungi link")
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun EpisodeCard(episode: Episode, onClick: () -> Unit) {
+private fun EpisodeCard(
+    episode: Episode,
+    linked: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val spacing = LocalSpacing.current
     Card(
         onClick = onClick,
-        modifier = Modifier
-            .padding(horizontal = spacing.overscanHorizontal)
-            .fillMaxWidth()
+        modifier = modifier
             .height(112.dp)
             .touchClickable(onClick),
         shape = CardDefaults.shape(shape = MaterialTheme.shapes.medium),
@@ -250,9 +292,13 @@ private fun EpisodeCard(episode: Episode, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = listOfNotNull(episode.airDate, episode.runtimeMinutes?.let { "$it min" }).joinToString(" · "),
+                    text = listOfNotNull(
+                        if (linked) "● Link" else null,
+                        episode.airDate,
+                        episode.runtimeMinutes?.let { "$it min" },
+                    ).joinToString(" · "),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (linked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
                     text = episode.overview,

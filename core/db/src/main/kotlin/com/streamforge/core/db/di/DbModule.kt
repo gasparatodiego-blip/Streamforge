@@ -6,8 +6,10 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
+import com.streamforge.core.db.MIGRATION_1_2
 import com.streamforge.core.db.StreamForgeDatabase
 import com.streamforge.core.db.dao.ProviderHealthDao
+import com.streamforge.core.db.dao.UserLinkDao
 import com.streamforge.core.db.dao.WatchProgressDao
 import dagger.Module
 import dagger.Provides
@@ -23,7 +25,9 @@ object DbModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): StreamForgeDatabase =
-        Room.databaseBuilder(context, StreamForgeDatabase::class.java, "streamforge.db").build()
+        Room.databaseBuilder(context, StreamForgeDatabase::class.java, "streamforge.db")
+            .addMigrations(MIGRATION_1_2)
+            .build()
 
     @Provides
     @Singleton
@@ -32,6 +36,9 @@ object DbModule {
     @Provides
     @Singleton
     fun provideProviderHealthDao(db: StreamForgeDatabase): ProviderHealthDao = db.providerHealthDao()
+
+    @Provides
+    fun provideUserLinkDao(db: StreamForgeDatabase): UserLinkDao = db.userLinkDao()
 
     @Provides
     @Singleton

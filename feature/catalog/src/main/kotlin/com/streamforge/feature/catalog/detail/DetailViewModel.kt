@@ -3,10 +3,13 @@ package com.streamforge.feature.catalog.detail
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.streamforge.core.db.dao.UserLinkDao
+import com.streamforge.core.db.entity.UserLinkEntity
 import com.streamforge.feature.catalog.data.CatalogRepository
 import com.streamforge.feature.catalog.data.toUserMessage
 import com.streamforge.feature.catalog.model.CatalogType
 import com.streamforge.feature.catalog.model.Episode
+import com.streamforge.feature.catalog.model.LinkTarget
 import com.streamforge.feature.catalog.model.PlayRequest
 import com.streamforge.feature.catalog.model.TitleDetail
 import com.streamforge.feature.catalog.navigation.CatalogRoutes
@@ -28,12 +31,17 @@ data class DetailUiState(
     val episodes: List<Episode> = emptyList(),
     val episodesLoading: Boolean = false,
     val episodesError: String? = null,
-)
+    /** Coppie (stagione, episodio) con un link salvato. Per i film: (0, 0). */
+    val links: Set<Pair<Int, Int>> = emptySet(),
+) {
+    fun hasLink(season: Int?, episode: Int?): Boolean = Pair(season ?: 0, episode ?: 0) in links
+}
 
 @HiltViewModel
 class DetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: CatalogRepository,
+    private val userLinkDao: UserLinkDao,
 ) : ViewModel() {
 
     private val type = CatalogType.fromPath(savedStateHandle.get<String>(CatalogRoutes.ARG_TYPE))
@@ -43,7 +51,10 @@ class DetailViewModel @Inject constructor(
     val state: StateFlow<DetailUiState> = _state.asStateFlow()
     private var seasonJob: Job? = null
 
-    init { load() }
+    init {
+        load()
+        observeLinks()
+    }
 
     fun load() {
         _state.update { it.copy(loading = true, error = null) }
@@ -90,5 +101,18 @@ class DetailViewModel @Inject constructor(
             episode = episode,
         )
     }
-}
 
+    fun linkTarget(season: Int?, episode: Int?): LinkTarget? {
+        val d = _state.value.detail ?: return null
+        return LinkTarget(type = d.type, tmdbId = d.id, title = d.title, season = season, episode = episode)
+    }
+
+    private fun observeLinks() {
+        val mediaType = if (type == CatalogType.MOVIE) UserLinkEntity.TYPE_MOVIE else UserLinkEntity.TYPE_TV
+        viewModelScope.launch {
+            userLinkDao.observeForTitle(id, mediaType).collect { list ->
+                _state.update { it.copy(links = list.map { link -> Pair(link.season, link.episode) }.toSet()) }
+            }
+        }
+    }
+}
