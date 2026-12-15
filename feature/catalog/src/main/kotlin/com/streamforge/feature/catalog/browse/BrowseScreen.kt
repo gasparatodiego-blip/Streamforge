@@ -29,6 +29,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.FilterChip
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.streamforge.core.designsystem.component.touchClickable
 import com.streamforge.core.designsystem.theme.LocalSpacing
 import com.streamforge.feature.catalog.model.CatalogType
 import com.streamforge.feature.catalog.model.SortOption
@@ -77,10 +78,12 @@ private fun BrowseScreen(
             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
             items(SortOption.entries, key = { "sort-${it.name}" }) { option ->
+                val select = { onSort(option) }
+                val base = if (option == SortOption.POPULAR) Modifier.focusRequester(firstFocus) else Modifier
                 FilterChip(
                     selected = option == state.sort,
-                    onClick = { onSort(option) },
-                    modifier = if (option == SortOption.POPULAR) Modifier.focusRequester(firstFocus) else Modifier,
+                    onClick = select,
+                    modifier = base.touchClickable(select),
                 ) { Text(option.label) }
             }
         }
@@ -89,12 +92,20 @@ private fun BrowseScreen(
             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
             item(key = "genre-all") {
-                FilterChip(selected = state.selectedGenreId == null, onClick = { onGenre(null) }) { Text("Tutti") }
+                val selectAll = { onGenre(null) }
+                FilterChip(
+                    selected = state.selectedGenreId == null,
+                    onClick = selectAll,
+                    modifier = Modifier.touchClickable(selectAll),
+                ) { Text("Tutti") }
             }
             items(state.genres, key = { "genre-${it.id}" }) { genre ->
-                FilterChip(selected = genre.id == state.selectedGenreId, onClick = { onGenre(genre.id) }) {
-                    Text(genre.name)
-                }
+                val select = { onGenre(genre.id) }
+                FilterChip(
+                    selected = genre.id == state.selectedGenreId,
+                    onClick = select,
+                    modifier = Modifier.touchClickable(select),
+                ) { Text(genre.name) }
             }
         }
 
@@ -103,14 +114,14 @@ private fun BrowseScreen(
             state.items.isEmpty() && state.error != null -> ErrorState(message = state.error, onRetry = onRetry)
             state.items.isEmpty() -> LoadingState(label = "Nessun titolo con questi filtri")
             else -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(140.dp),
+                columns = GridCells.Adaptive(110.dp),
                 contentPadding = PaddingValues(horizontal = spacing.overscanHorizontal, vertical = spacing.md),
                 horizontalArrangement = Arrangement.spacedBy(spacing.md),
                 verticalArrangement = Arrangement.spacedBy(spacing.lg),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 itemsIndexed(state.items, key = { _, item -> "${item.type}-${item.id}" }) { index, item ->
-                    // Paginazione: quando il focus si avvicina al fondo, carica la pagina successiva.
+                    // Paginazione: quando focus o scroll si avvicinano al fondo, carica la pagina successiva.
                     if (index >= state.items.size - 10) {
                         LaunchedEffect(state.items.size) { onLoadMore() }
                     }
@@ -122,7 +133,9 @@ private fun BrowseScreen(
                 }
                 if (state.error != null) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Button(onClick = onLoadMore) { Text("Caricamento fallito, riprova") }
+                        Button(onClick = onLoadMore, modifier = Modifier.touchClickable(onLoadMore)) {
+                            Text("Caricamento fallito, riprova")
+                        }
                     }
                 }
             }
