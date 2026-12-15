@@ -10,6 +10,7 @@ class RetryInterceptor(
     private val maxRetries: Int = 2,
     private val baseDelayMs: Long = 400,
     private val maxDelayMs: Long = 3_000,
+    private val isRetryableCode: (Int) -> Boolean = { it == 429 || it in 500..599 },
 ) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -21,7 +22,7 @@ class RetryInterceptor(
             var retryAfterMs: Long? = null
             try {
                 val response = chain.proceed(request)
-                if (!response.isRetryable() || attempt >= maxRetries) return response
+                if (!isRetryableCode(response.code) || attempt >= maxRetries) return response
                 retryAfterMs = response.header("Retry-After")?.toLongOrNull()?.times(1_000)
                 response.close()
             } catch (e: IOException) {
@@ -33,7 +34,4 @@ class RetryInterceptor(
             attempt++
         }
     }
-
-    private fun Response.isRetryable() = code == 429 || code in 500..599
 }
-

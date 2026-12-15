@@ -7,15 +7,21 @@ import okhttp3.Response
 class TmdbAuthInterceptor(private val config: ApiConfig) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
+        val url = request.url.newBuilder().apply {
+            if (request.url.queryParameter("language") == null) {
+                addQueryParameter("language", config.tmdbLanguage)
+            }
+            if (config.tmdbReadToken.isBlank() && config.tmdbApiKey.isNotBlank()) {
+                addQueryParameter("api_key", config.tmdbApiKey)
+            }
+        }.build()
+
         val builder = request.newBuilder()
-        when {
-            config.tmdbReadToken.isNotBlank() ->
-                builder.header("Authorization", "Bearer ${config.tmdbReadToken}")
-            config.tmdbApiKey.isNotBlank() ->
-                builder.url(request.url.newBuilder().addQueryParameter("api_key", config.tmdbApiKey).build())
+            .url(url)
+            .header("Accept", "application/json")
+        if (config.tmdbReadToken.isNotBlank()) {
+            builder.header("Authorization", "Bearer ${config.tmdbReadToken}")
         }
-        builder.header("Accept", "application/json")
         return chain.proceed(builder.build())
     }
 }
-

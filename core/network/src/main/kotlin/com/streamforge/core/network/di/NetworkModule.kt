@@ -7,6 +7,7 @@ import com.streamforge.core.network.TmdbRetrofit
 import com.streamforge.core.network.interceptor.RetryInterceptor
 import com.streamforge.core.network.interceptor.TmdbAuthInterceptor
 import com.streamforge.core.network.interceptor.UserAgentInterceptor
+import com.streamforge.core.network.tmdb.TmdbApi
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -58,10 +59,16 @@ object NetworkModule {
         .addInterceptor(TmdbAuthInterceptor(config))
         .build()
 
+    /**
+     * Niente retry su 403/503: sono le risposte tipiche di Cloudflare.
+     * Il provider fallisce subito e la pipeline passa al candidato successivo.
+     */
     @Provides
     @Singleton
     @ScraperHttpClient
     fun provideScraperClient(base: OkHttpClient): OkHttpClient = base.newBuilder()
+        .apply { interceptors().removeAll { it is RetryInterceptor } }
+        .addInterceptor(RetryInterceptor(maxRetries = 1, isRetryableCode = { it == 429 || it == 502 || it == 504 }))
         .connectTimeout(6, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
         .callTimeout(20, TimeUnit.SECONDS)
@@ -77,5 +84,8 @@ object NetworkModule {
         .client(client)
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
         .build()
-}
 
+    @Provides
+    @Singleton
+    fun provideTmdbApi(@TmdbRetrofit retrofit: Retrofit): TmdbApi = retrofit.create(TmdbApi::class.java)
+}

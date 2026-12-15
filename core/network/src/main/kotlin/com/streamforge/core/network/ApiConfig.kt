@@ -5,6 +5,7 @@ data class ApiConfig(
     val tmdbReadToken: String,
     val debug: Boolean,
     val userAgent: String = DEFAULT_USER_AGENT,
+    val tmdbLanguage: String = "it-IT",
 ) {
     val hasTmdbCredentials: Boolean get() = tmdbApiKey.isNotBlank() || tmdbReadToken.isNotBlank()
 
@@ -16,4 +17,3 @@ data class ApiConfig(
         const val TMDB_IMAGE_BASE_URL = "https://image.tmdb.org/t/p/"
     }
 }
-
